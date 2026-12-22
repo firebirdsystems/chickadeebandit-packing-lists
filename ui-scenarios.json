@@ -1,0 +1,63 @@
+{
+  "scenarios": [
+    {
+      "name": "a trip's items are all counted beside a list too long for one read and an archived one",
+      "expectsOversizedRead": true,
+      "members": {
+        "member": "adult"
+      },
+      "steps": [
+        {
+          "action": "seedRaw",
+          "sql": "INSERT INTO app_packing_lists__lists (id, title, trip_date, archived, created_by, created_at, updated_at) VALUES ('old', 'Old trip', '2020-01-01', 1, ?, ?, ?), ('big', 'Long list', '2030-01-01', 0, ?, ?, ?), ('cur', 'Beach week', '2030-02-01', 0, ?, ?, ?)",
+          "params": [
+            "{{member}}",
+            "2026-01-01T00:00:00Z",
+            "2026-01-01T00:00:00Z",
+            "{{member}}",
+            "2026-01-01T00:00:00Z",
+            "2026-01-01T00:00:00Z",
+            "{{member}}",
+            "2026-01-01T00:00:00Z",
+            "2026-01-01T00:00:00Z"
+          ]
+        },
+        {
+          "action": "seedRaw",
+          "sql": "INSERT INTO app_packing_lists__items (id, list_id, name, created_by, created_at) SELECT 'a-' || a.value || '-' || b.value, 'big', 'Sock', ?, ? FROM json_each(?) AS a, json_each(?) AS b",
+          "params": [
+            "{{member}}",
+            "2026-01-01T00:00:00Z",
+            "[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51]",
+            "[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99]"
+          ]
+        },
+        {
+          "action": "seedRaw",
+          "sql": "INSERT INTO app_packing_lists__items (id, list_id, name, packed, created_by, created_at) VALUES ('z1', 'cur', 'Towel', 1, ?, ?), ('z2', 'cur', 'Hat', 0, ?, ?), ('z3', 'old', 'Map', 0, ?, ?)",
+          "params": [
+            "{{member}}",
+            "2026-01-01T00:00:00Z",
+            "{{member}}",
+            "2026-01-01T00:00:00Z",
+            "{{member}}",
+            "2026-01-01T00:00:00Z"
+          ]
+        },
+        {
+          "action": "open"
+        },
+        {
+          "action": "expectText",
+          "selector": "[data-open=\"cur\"]",
+          "text": "1/2 packed"
+        },
+        {
+          "action": "expectText",
+          "selector": "[data-open=\"big\"]",
+          "text": "0/5200 packed"
+        }
+      ]
+    }
+  ]
+}

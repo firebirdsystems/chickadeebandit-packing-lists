@@ -118,7 +118,7 @@
 import { esc, hubConfirm, searchMatch, glyph } from "/hub-sdk.js";
 import {
   CATEGORIES, categoryMeta, TEMPLATES, progress, groupByCategory,
-  sortedLists, tripCountdown, searchableFields,
+  sortedLists, tripCountdown, searchableFields, makeRowReader,
 } from "./logic.js";
 
 const CONTEXT = window.__CONTEXT_URL ?? "";
@@ -169,7 +169,7 @@ async function db(sql, params = []) {
     body: JSON.stringify({ sql, params }),
   });
   const json = await res.json().catch(() => null);
-  if (!res.ok || !json || typeof json !== "object" || json.error) throw new Error(json?.error || "Couldn’t reach the hub. Try again.");
+  if (!res.ok || !json || typeof json !== "object" || json.error) throw Object.assign(new Error(json?.error || "Couldn’t reach the hub. Try again."), { status: res.status });
   return json;
 }
 
@@ -193,6 +193,13 @@ async function loadMembers() {
   me = HUB_MEMBER ?? members[0] ?? { id: "guest", name: "Guest", role: "adult" };
 }
 
+// Only the lists on screen: an archived trip's items are never shown, and would
+// otherwise fill the read before a current trip's did.
+const readItems = makeRowReader(
+  async () => (await db("SELECT id, list_id, name, category, qty, assigned_member_id, packed, packed_by, sort_order, created_by, created_at FROM app_packing_lists__items WHERE list_id IN (SELECT id FROM app_packing_lists__lists WHERE archived = 0)")).rows,
+  async (after, limit) => (await db("SELECT id, list_id, name, category, qty, assigned_member_id, packed, packed_by, sort_order, created_by, created_at FROM app_packing_lists__items WHERE list_id IN (SELECT id FROM app_packing_lists__lists WHERE archived = 0) AND id > ? ORDER BY id LIMIT ?", [after, limit])).rows,
+);
+
 async function loadData() {
   if (!DB) {
     lists = [{ id: "l1", title: "Maine, August", trip_date: "2026-08-07", notes: "", archived: 0, created_by: "demo-1", created_at: nowIso(), updated_at: nowIso() }];
@@ -205,10 +212,10 @@ async function loadData() {
   }
   const [l, i] = await Promise.all([
     db("SELECT id, title, trip_date, notes, archived, created_by, created_at, updated_at FROM app_packing_lists__lists WHERE archived = 0 ORDER BY trip_date"),
-    db("SELECT id, list_id, name, category, qty, assigned_member_id, packed, packed_by, sort_order, created_by, created_at FROM app_packing_lists__items LIMIT 2000"),
+    readItems(),
   ]);
   lists = l.rows ?? [];
-  items = i.rows ?? [];
+  items = i ?? [];
 }
 
 async function refresh() {
